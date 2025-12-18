@@ -7,19 +7,26 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
+	"vibe-backend/config"
 	"vibe-backend/models"
 	"vibe-backend/services"
+	"vibe-backend/utils"
+
+	"github.com/gin-gonic/gin"
 )
 
 // LoginHandler handles the standard login endpoint
 // This endpoint will initiate the OAuth2 login flow with Hydra
 func StandardLoginHandler(c *gin.Context) {
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		log.Fatal("Failed to load config:", err)
+	}
 	var req models.UserLoginRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
 		log.Printf("Login error: failed to bind JSON: %v", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request data"})
+		utils.ErrorResponse(c, http.StatusBadRequest, nil, "Invalid request data")
 		return
 	}
 
@@ -30,7 +37,7 @@ func StandardLoginHandler(c *gin.Context) {
 	user, err := userService.AuthenticateUser(req)
 	if err != nil {
 		log.Printf("Login failed for username: %s, error: %v", req.Username, err)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid username or password"})
+		utils.ErrorResponse(c, 401, nil, "Invalid username or password")
 		return
 	}
 
@@ -41,49 +48,66 @@ func StandardLoginHandler(c *gin.Context) {
 	// the OAuth2 flow programmatically or provide a custom solution
 
 	// For demo purposes, return user info similar to what frontend expects
-	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"msg": "success",
-		"data": map[string]interface{}{
-			"access_token": fmt.Sprintf("fake_access_token_for_user_%s", user.UUID),
-			"refresh_token": fmt.Sprintf("fake_refresh_token_for_user_%s", user.UUID),
-			"user_info": map[string]interface{}{
-				"uuid": user.UUID,
-				"username": user.Username,
-				"email": user.Email,
-				"avatar": "", // User model doesn't have avatar field
-				"create_time": user.CreatedAt,
-			},
+	accessToken := fmt.Sprintf("fake_access_token_for_user_%s", user.UUID)
+	refreshToken := fmt.Sprintf("fake_refresh_token_for_user_%s", user.UUID)
+
+	responseData := map[string]interface{}{
+		"access_token": accessToken,
+		"refresh_token": refreshToken,
+		"user_info": map[string]interface{}{
+			"uuid": user.UUID,
+			"username": user.Username,
+			"email": user.Email,
+			"avatar": "", // User model doesn't have avatar field
+			"create_time": user.CreatedAt,
 		},
-	})
+	}
+
+	// Set tokens in cookies for automatic inclusion in subsequent requests
+	c.SetCookie(cfg.AccessTokenName, accessToken, 3600, "/", "", false, true) // HttpOnly
+	c.SetCookie(cfg.RefershTokenName, refreshToken, 3600*24*7, "/", "", false, true) // HttpOnly, 7 days
+
+	utils.SuccessResponse(c, responseData, "success")
 }
 
 // RefreshTokenHandler handles token refresh
 func RefreshTokenHandler(c *gin.Context) {
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		log.Fatal("Failed to load config:", err)
+	}
 	var req struct {
 		RefreshToken string `json:"refresh_token"`
 	}
-	
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request data"})
+	// 尝试从cookie获取
+	refreshToken, err2 := c.Cookie(cfg.RefershTokenName)
+	if err2 != nil {
+		fmt.Println("Error getting refresh token from request body:", err2)
+		utils.ErrorResponse(c, http.StatusBadRequest, nil, "Refresh token is required")
 		return
 	}
+	fmt.Println("Successfully got refresh token from cookie:", refreshToken)
+	// 不管是哪种方式获取的，都将refresh token用于后续处理
+	req.RefreshToken = refreshToken
 
 	if req.RefreshToken == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Refresh token is required"})
+		utils.ErrorResponse(c, http.StatusBadRequest, nil, "Refresh token is required")
 		return
 	}
 
 	// In a real scenario, this would call Hydra to refresh the token
 	// For now, we'll return a fake refreshed token
-	
-	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"msg": "success",
-		"data": map[string]string{
-			"access_token": fmt.Sprintf("new_access_token_%d", time.Now().Unix()),
-		},
-	})
+
+	// 为了保持一致性，我们也返回新的refresh_token
+	newRefreshToken := fmt.Sprintf("fake_refresh_token_for_user_%d", time.Now().Unix())
+
+	responseData := map[string]string{
+		"access_token": fmt.Sprintf("new_access_token_%d", time.Now().Unix()),
+		"refresh_token": newRefreshToken,
+	}
+
+	fmt.Println("Successfully refreshed token:", responseData["access_token"])
+	utils.SuccessResponse(c, responseData, "success")
 }
 
 // AuthLogoutHandler handles user logout (to avoid conflict with Hydra's LogoutHandler)
@@ -91,10 +115,7 @@ func AuthLogoutHandler(c *gin.Context) {
 	// In a real OAuth2 flow, this would call Hydra's logout endpoint
 	// For now, we'll just confirm logout
 
-	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"msg": "success",
-	})
+	utils.SuccessResponse(c, nil, "success")
 }
 
 // GetAsyncRoutesHandler gets the async routes for the user
@@ -150,11 +171,7 @@ func GetAsyncRoutesHandler(c *gin.Context) {
 		},
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"msg": "success",
-		"data": routes,
-	})
+	utils.SuccessResponse(c, routes, "success")
 }
 
 // GetAuthInfo gets the current authenticated user info
@@ -170,7 +187,7 @@ func GetAuthInfo(c *gin.Context) {
 		token, err := c.Cookie("access_token")
 		log.Printf("GetAuthInfo: Cookie access_token: %s, error: %v", token, err)
 		if err != nil || token == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Authentication required"})
+			utils.ErrorResponse(c, 401, nil, "Authentication required")
 			return
 		}
 		authHeader = "Bearer " + token
@@ -222,21 +239,17 @@ func GetAuthInfo(c *gin.Context) {
 	user, err := userService.GetUserByUUID(uuid)
 	if err != nil {
 		log.Printf("GetAuthInfo: Failed to get user by UUID %s: %v", uuid, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get user"})
+		utils.ErrorResponse(c, 500, nil, "Failed to get user")
 		return
 	}
 
 	log.Printf("GetAuthInfo: Successfully retrieved user: %s", user.Username)
 
-	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"msg": "success",
-		"data": map[string]interface{}{
-			"uuid": user.UUID,
-			"username": user.Username,
-			"email": user.Email,
-			"avatar": "", // User model doesn't have avatar field
-			"create_time": user.CreatedAt,
-		},
-	})
+	utils.SuccessResponse(c, map[string]interface{}{
+		"uuid": user.UUID,
+		"username": user.Username,
+		"email": user.Email,
+		"avatar": "", // User model doesn't have avatar field
+		"create_time": user.CreatedAt,
+	}, "success")
 }

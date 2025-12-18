@@ -31,7 +31,6 @@ CREATE TRIGGER update_users_updated_at
     EXECUTE FUNCTION update_updated_at_column();
 
 -- 插入默认管理员用户（密码为明文 "admin123" 的 bcrypt 哈希）
--- bcrypt 哈希值：$2a$10$8dKqkAC7/Y1Y1BpD6q.ZZO1LzYv5A59m.wB6Jv5GvLh6r4VzYFJm.
 INSERT INTO users (username, nickname, phone, email, password, is_active)
-SELECT 'admin', 'Administrator', '13800138000', 'admin@example.com', '$2a$10$8dKqkAC7/Y1Y1BpD6q.ZZO1LzYv5A59m.wB6Jv5GvLh6r4VzYFJm.', true
+SELECT 'admin', 'Administrator', '13800138000', 'admin@example.com', '$2a$10$0nKFedmJ4DTzLz90CmXAYe1U.CigCL.Nrz.C3DYvEXsIlfyN4/9WS', true
 WHERE NOT EXISTS (SELECT 1 FROM users WHERE username = 'admin');

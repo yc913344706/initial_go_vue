@@ -6,6 +6,7 @@ import (
 	"strings"
 	"vibe-backend/models"
 	"vibe-backend/services"
+	"vibe-backend/utils"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -49,13 +50,13 @@ func GetUsers(c *gin.Context) {
 
 	users, totalCount, err := userService.GetAllUsers(page, pageSize, search)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 500, nil, err.Error())
 		return
 	}
 
 	totalPages := (totalCount + pageSize - 1) / pageSize
 
-	response := map[string]interface{}{
+	responseData := map[string]interface{}{
 		"data": users,
 		"total": totalCount,
 		"pagination": map[string]interface{}{
@@ -66,7 +67,7 @@ func GetUsers(c *gin.Context) {
 		},
 	}
 
-	c.JSON(http.StatusOK, response)
+	utils.SuccessResponse(c, responseData, "success")
 }
 
 // GetUser godoc
@@ -85,21 +86,21 @@ func GetUser(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		utils.ErrorResponse(c, 400, nil, "Invalid user ID")
 		return
 	}
 
 	user, err := userService.GetUserByID(id)
 	if err != nil {
 		if err.Error() == "user not found" {
-			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+			utils.ErrorResponse(c, 404, nil, "User not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 500, nil, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, user)
+	utils.SuccessResponse(c, user, "success")
 }
 
 // GetUserByUUID godoc
@@ -144,7 +145,7 @@ func GetUserByUUID(c *gin.Context) {
 func CreateUser(c *gin.Context) {
 	var req models.UserRegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 400, nil, err.Error())
 		return
 	}
 
@@ -155,21 +156,21 @@ func CreateUser(c *gin.Context) {
 
 	// 验证请求数据
 	if err := validate.Struct(req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 400, nil, err.Error())
 		return
 	}
 
 	user, err := userService.CreateUser(req)
 	if err != nil {
 		if err.Error() == "username already exists" || err.Error() == "username or email already exists" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			utils.ErrorResponse(c, 400, nil, err.Error())
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 500, nil, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusCreated, user)
+	utils.SuccessResponseWithCode(c, 201, user, "success")
 }
 
 // UpdateUser godoc
@@ -189,37 +190,37 @@ func UpdateUser(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		utils.ErrorResponse(c, 400, nil, "Invalid user ID")
 		return
 	}
 
 	var req models.UserUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 400, nil, err.Error())
 		return
 	}
 
 	// 验证请求数据
 	if err := validate.Struct(req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 400, nil, err.Error())
 		return
 	}
 
 	user, err := userService.UpdateUser(id, req)
 	if err != nil {
 		if err.Error() == "user not found" {
-			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+			utils.ErrorResponse(c, 404, nil, "User not found")
 			return
 		}
 		if err.Error() == "no fields to update" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			utils.ErrorResponse(c, 400, nil, err.Error())
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 500, nil, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, user)
+	utils.SuccessResponse(c, user, "success")
 }
 
 // DeleteUser godoc
@@ -238,21 +239,21 @@ func DeleteUser(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		utils.ErrorResponse(c, 400, nil, "Invalid user ID")
 		return
 	}
 
 	err = userService.DeleteUser(id)
 	if err != nil {
 		if err.Error() == "user not found" {
-			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+			utils.ErrorResponse(c, 404, nil, "User not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		utils.ErrorResponse(c, 500, nil, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusNoContent, gin.H{})
+	utils.SuccessResponseWithCode(c, 204, nil, "success")
 }
 
 // handleUserByUUID 处理前端查询用户详情请求 (兼容前端API)

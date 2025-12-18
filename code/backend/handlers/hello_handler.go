@@ -1,7 +1,7 @@
 package handlers
 
 import (
-	"net/http"
+	"vibe-backend/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -15,8 +15,8 @@ import (
 // @Success 200 {object} map[string]string
 // @Router /hello [get]
 func HelloHandler(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
+	utils.SuccessResponse(c, gin.H{
 		"message": "Hello, World!",
 		"status":  "success",
-	})
+	}, "success")
 }

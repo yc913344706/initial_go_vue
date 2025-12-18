@@ -11,9 +11,11 @@ services:
       - ./code/backend:/app
       - ./data/backend:/data/persistent
       - ./logs/backend:/var/log/backend
-    environment:
-      - GIN_MODE=debug
-      - GOPROXY=https://goproxy.cn,https://goproxy.io,https://mirrors.aliyun.com/goproxy,direct
+    env_file:
+      - ./code/backend/.env.development
+    # environment:
+    #   - GIN_MODE=debug
+    #   - GOPROXY=https://goproxy.cn,https://goproxy.io,https://mirrors.aliyun.com/goproxy,direct
     depends_on:
       db_postgres:
         condition: service_healthy
